@@ -11,6 +11,14 @@ spring:
     url: ${DB_URL:jdbc:mysql://mysql:3306/see_you?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai}
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:__SET_DB_PASSWORD__}
+    # 连接池：原先用 Spring Boot 默认值（最大 10），并发上来后线程会排队等连接。
+    # 具体数值按容器 CPU/内存与 Railway MySQL 连接上限调整，DB_POOL_MAX 可环境变量覆盖。
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:20}
+      minimum-idle: ${DB_POOL_MIN:5}
+      connection-timeout: 3000
+      idle-timeout: 600000
+      max-lifetime: 1800000
 
 # 生产关闭 SQL 日志：否则每条查询都打进控制台，既吵又泄露数据
 mybatis-plus:

@@ -26,6 +26,10 @@ public class WebConfig implements WebMvcConfigurer {
     @Value("${web.dist-path:/app/web/dist}")
     private String distPath;
 
+    /** S3 模式下媒体文件由 S3MediaController 从对象存储读取，不再注册本地静态资源处理器 */
+    @Value("${app.storage.backend:local}")
+    private String storageBackend;
+
     /**
      * 只读媒体前缀：与 UploadController.ALLOWED_DIRS 对齐。
      * 访问顺序：先查持久化卷（用户新上传），再查 dist 内置素材（默认头像/背景/内置音视频封面）。
@@ -71,7 +75,7 @@ public class WebConfig implements WebMvcConfigurer {
 
         // ===== 3) 只读媒体：先卷目录（用户上传），后 dist 内置素材兜底 =====
         File frontDir = (frontPublicPath != null && !frontPublicPath.isBlank()) ? new File(frontPublicPath) : null;
-        for (String dirName : MEDIA_DIRS) {
+        for (String dirName : "s3".equals(storageBackend) ? new String[0] : MEDIA_DIRS) {
             List<String> locations = new ArrayList<>();
             if (frontDir != null) {
                 File uploaded = new File(frontDir, dirName);

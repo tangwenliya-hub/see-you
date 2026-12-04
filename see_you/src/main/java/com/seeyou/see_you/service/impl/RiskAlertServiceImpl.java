@@ -13,7 +13,7 @@ import com.seeyou.see_you.mapper.RiskAlertMapper;
 import com.seeyou.see_you.service.CrisisAiJudge;
 import com.seeyou.see_you.service.PsyDiaryService;
 import com.seeyou.see_you.service.RiskAlertService;
-import com.seeyou.see_you.service.RiskSseHub;
+import com.seeyou.see_you.cluster.RealtimeBroadcaster;
 import com.seeyou.see_you.service.SysUserService;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
@@ -46,7 +46,7 @@ public class RiskAlertServiceImpl implements RiskAlertService {
     @Resource private RiskAlertMapper alertMapper;
     @Resource private PsyDiaryService diaryService;
     @Resource private RiskProperties props;
-    @Resource private RiskSseHub sseHub;
+    @Resource private RealtimeBroadcaster broadcaster;
     @Resource private SysUserService userService;
     @Resource private com.seeyou.see_you.service.CrisisAiJudge aiJudge;
 
@@ -484,7 +484,7 @@ public class RiskAlertServiceImpl implements RiskAlertService {
             SysUser u = userService.getById(a.getUserId());
             m.put("userName", u == null ? ("用户#" + a.getUserId())
                     : (u.getNickname() == null || u.getNickname().isBlank() ? u.getUsername() : u.getNickname()));
-            sseHub.pushToAdmins("risk-alert", m);
+            broadcaster.publishSse("risk-alert", m);
         } catch (Exception ignored) { /* 单条推送失败不影响主流程 */ }
     }
 
@@ -506,7 +506,7 @@ public class RiskAlertServiceImpl implements RiskAlertService {
             SysUser u = userService.getById(a.getUserId());
             m.put("userName", u == null ? ("用户#" + a.getUserId())
                     : (u.getNickname() == null || u.getNickname().isBlank() ? u.getUsername() : u.getNickname()));
-            sseHub.pushToAdmins("risk-misreport", m);
+            broadcaster.publishSse("risk-misreport", m);
         } catch (Exception ignored) { /* 推送失败不影响标记主流程 */ }
     }
 

@@ -1,14 +1,14 @@
 package com.seeyou.see_you.controller;
 
+import com.seeyou.see_you.storage.FileInfo;
+import com.seeyou.see_you.storage.FileStorageService;
 import com.seeyou.see_you.util.BizException;
 import com.seeyou.see_you.util.Result;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.File;
-import java.io.IOException;
 import java.util.*;
 
 /**
@@ -19,17 +19,19 @@ import java.util.*;
  *   <li>dir 只能取白名单内的值，杜绝 {@code dir=../../} 写到任意目录；</li>
  *   <li>扩展名按目录类型白名单校验，禁止上传 .jsp/.exe/.html 等可执行内容；</li>
  *   <li>单文件大小按类型限制，超出直接拒绝；</li>
- *   <li>落盘前用 getCanonicalPath 复核最终路径仍位于根目录之内。</li>
+ *   <li>实际落盘由 FileStorageService 负责：local 模式做 canonical path 复核，s3 模式按 key 隔离。</li>
  * </ol>
+ *
+ * <p>多实例部署时把 STORAGE_BACKEND 设为 s3，上传文件写入对象存储，
+ * 其他实例通过 S3MediaController 用同样的 /banner/xxx.jpg URL 读取。
  */
 @Slf4j
 @RestController
 @RequestMapping("/upload")
 public class UploadController {
 
-    /** 文件保存到前端 public/ 目录下的对应子文件夹，Vite dev server 可直接通过 /banner/xxx.jpg 访问 */
-    @Value("${upload.front-path:./upload}")
-    private String frontPublicPath;
+    @Resource
+    private FileStorageService storage;
 
     /** 允许上传的目录 -> 允许的扩展名 */
     private static final Map<String, Set<String>> ALLOWED_DIRS = new HashMap<>();
@@ -54,12 +56,10 @@ public class UploadController {
 
         MAX_SIZE.put("video", 200L * 1024 * 1024);   // 视频 200MB
         MAX_SIZE.put("audio", 50L * 1024 * 1024);    // 音频 50MB
-        // 其余（图片类）默认 5MB
     }
 
     private static final long DEFAULT_MAX_SIZE = 5L * 1024 * 1024;
 
-    /** 列出目录时的扩展名过滤（与上传白名单保持一致） */
     private static Set<String> extOf(String dir) {
         return ALLOWED_DIRS.getOrDefault(dir, ALLOWED_DIRS.get("banner"));
     }
@@ -95,37 +95,22 @@ public class UploadController {
         }
 
         try {
-            File root = new File(frontPublicPath).getCanonicalFile();
-            File dirFile = new File(root, safeDir).getCanonicalFile();
-
-            // 4) 落盘前复核：最终目录必须仍在根目录之内（纵深防御）
-            if (!dirFile.getPath().startsWith(root.getPath() + File.separator)) {
-                throw new BizException("非法的上传路径");
-            }
-            if (!dirFile.exists() && !dirFile.mkdirs()) {
-                throw new BizException("上传目录创建失败，请检查 upload.front-path 配置");
-            }
-
-            // 5) 随机文件名，避免覆盖与猜测
+            // 4) 随机文件名，避免覆盖与猜测；URL 保持原来的 /{dir}/{name}
             String newName = UUID.randomUUID().toString().replace("-", "") + ext;
-            File target = new File(dirFile, newName);
-            file.transferTo(target);
+            storage.store(safeDir, newName, file);
 
             Map<String, String> data = new HashMap<>();
             data.put("url", "/" + safeDir + "/" + newName);
             data.put("name", newName);
             return Result.success(data);
-        } catch (IOException e) {
-            // 不回传 e.getMessage()：可能包含服务器绝对路径
+        } catch (Exception e) {
+            // 不回传 e.getMessage()：可能包含服务器绝对路径或存储内网地址
             log.error("文件上传失败，dir={}", safeDir, e);
             throw new BizException("上传失败，请稍后重试");
         }
     }
 
-    /**
-     * 扫描目录返回已有文件列表（让前端弹窗显示缩略图网格供点选）
-     * GET /upload/list?dir=banner
-     */
+    /** 列出目录里的已有文件，供前端弹窗展示缩略图网格 */
     @GetMapping("/list")
     public Result<List<Map<String, String>>> listFiles(
             @RequestParam(value = "dir", defaultValue = "banner") String dir) {
@@ -135,40 +120,18 @@ public class UploadController {
             throw new BizException("不支持的目录：" + dir);
         }
 
+        Set<String> finalAllow = extOf(safeDir);
         List<Map<String, String>> result = new ArrayList<>();
-        File dirFile = new File(frontPublicPath, safeDir);
-        if (dirFile.exists() && dirFile.isDirectory()) {
-            final Set<String> finalAllow = extOf(safeDir);
+        for (FileInfo item : storage.list(safeDir)) {
+            String lower = item.getName().toLowerCase(Locale.ROOT);
+            if (finalAllow.stream().noneMatch(lower::endsWith)) continue;
 
-            // 收集单个目录下的文件（sub 为空表示根目录）
-            java.util.function.BiConsumer<File, String> collect = (File scanDir, String sub) -> {
-                File[] files = scanDir.listFiles((fileDir, name) -> {
-                    String lower = name.toLowerCase(Locale.ROOT);
-                    return finalAllow.stream().anyMatch(lower::endsWith);
-                });
-                if (files == null) return;
-                for (File f : files) {
-                    Map<String, String> item = new HashMap<>();
-                    item.put("name", (sub.isEmpty() ? "" : sub + "/") + f.getName());
-                    item.put("url", "/" + safeDir + (sub.isEmpty() ? "" : "/" + sub) + "/" + f.getName());
-                    item.put("size", f.length() + "");
-                    item.put("time", new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm").format(new Date(f.lastModified())));
-                    result.add(item);
-                }
-            };
-
-            // 根目录 + 一级子文件夹（如 cover/视频、cover/音频）都扫进来
-            collect.accept(dirFile, "");
-            File[] subs = dirFile.listFiles(File::isDirectory);
-            if (subs != null) {
-                Arrays.sort(subs, java.util.Comparator.comparing(File::getName));
-                for (File subDir : subs) {
-                    collect.accept(subDir, subDir.getName());
-                }
-            }
-
-            // 按修改时间倒序，最新的排前面
-            result.sort((a, b) -> b.get("time").compareTo(a.get("time")));
+            Map<String, String> map = new HashMap<>();
+            map.put("name", item.getName());
+            map.put("url", item.getUrl());
+            map.put("size", item.getSize() + "");
+            map.put("time", item.getTime());
+            result.add(map);
         }
         return Result.success(result);
     }

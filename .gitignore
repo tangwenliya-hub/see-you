@@ -65,3 +65,14 @@ docs/面试*.md
 docs/论文素材包.md
 docs/AI项目简历填写指南-安全版.md
 frontend/write-crumb-mobile.png
+
+# ===== 个人产物 / 数据转储（仅本地留存，禁止上传）=====
+# 整包源码快照（含论文 docx，且与 git 历史重复）
+/xujian-source.zip
+/*-source.zip
+# 根目录论文/答辩文档
+/*.docx
+# 简历生成产物
+/output/
+# 数据库全量转储：含真实用户邮箱、密码哈希、会话 token、日记正文
+/see_you/sql/*full_dump.sql

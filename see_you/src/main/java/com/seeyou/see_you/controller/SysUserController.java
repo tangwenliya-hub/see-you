@@ -443,7 +443,9 @@ public class SysUserController {
 
                 @Override
                 public void doAfterAllAnalysed(AnalysisContext context) {
-                    // 批量保存
+                    // 批量保存：原实现循环单条 save，N 个用户就是 N 次数据库往返。
+                    // 改为 saveBatch 后按 100 条一批提交，用户量上来时耗时下降明显。
+                    List<SysUser> users = new ArrayList<>(importList.size());
                     for (UserImportDTO dto : importList) {
                         try {
                             SysUser user = new SysUser();
@@ -458,13 +460,26 @@ public class SysUserController {
                             user.setTheme("green");
                             user.setDarkMode(0);
                             user.setAvatarFrame("none");
-                            sysUserService.save(user);
-                            successCount[0]++;
+                            users.add(user);
                         } catch (Exception e) {
                             // 只记录序号与用户名，不回传异常原文（可能含 SQL/表结构信息）
                             log.warn("导入用户失败，username={}", dto.getUsername(), e);
                             failCount[0]++;
                             errors.add("用户名 " + dto.getUsername() + "：导入失败，请检查数据格式是否合法");
+                        }
+                    }
+                    if (!users.isEmpty()) {
+                        try {
+                            // saveBatch 内部按批次开启事务：任一条失败整批回滚。
+                            // 用户名唯一性已在 invoke() 里逐行校验过，整批失败概率很低。
+                            sysUserService.saveBatch(users, 100);
+                            successCount[0] += users.size();
+                        } catch (Exception e) {
+                            log.warn("批量导入用户失败", e);
+                            failCount[0] += users.size();
+                            for (SysUser u : users) {
+                                errors.add("用户名 " + u.getUsername() + "：导入失败，请检查数据格式是否合法");
+                            }
                         }
                     }
                 }

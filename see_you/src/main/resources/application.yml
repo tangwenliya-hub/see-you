@@ -18,6 +18,19 @@ spring:
     username: ${DB_USERNAME:root}
     # 不给任何默认密码：没配就直接启动失败，避免"带后门上线"
     password: ${DB_PASSWORD:__SET_DB_PASSWORD__}
+  # Redis 连接。密码为空表示无密码；REDIS_ENABLED=false 时代码不会主动连它。
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+      lettuce:
+        pool:
+          enabled: true
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
   # 文件上传配置
   servlet:
     multipart:
@@ -77,6 +90,23 @@ jwt:
 # 三大新模块配置（改完重启即可生效，方便毕设调试与答辩现场演示）
 # =====================================================================================
 app:
+  # ---- 上传文件存储后端：local（默认，单机）/ s3（多实例共享，兼容 Railway Bucket、MinIO、R2）----
+  # 切到 s3 后仍需配好下面的 S3_* 环境变量，否则启动失败（不静默降级，避免上传后别人读不到）。
+  storage:
+    backend: ${STORAGE_BACKEND:local}
+    s3:
+      endpoint: ${S3_ENDPOINT:}
+      bucket: ${S3_BUCKET:}
+      region: ${S3_REGION:us-east-1}
+      access-key: ${S3_ACCESS_KEY:}
+      secret-key: ${S3_SECRET_KEY:}
+      path-style-access: ${S3_PATH_STYLE:true}
+  # ---- Redis 功能总开关（默认关闭）。
+  #  false：限流、统计缓存、定时任务锁全部走进程内内存实现，无需安装 Redis；
+  #  true ：限流与缓存走 Redis，多实例共享状态，定时任务加分布式锁。
+  #  Redis 连接失败时各组件会自动回退到内存实现，业务不中断（日志会告警）。
+  redis:
+    enabled: ${REDIS_ENABLED:false}
   # ---- 跨域允许来源（逗号分隔，支持通配符）。本地开发保持 * 开箱即用；
   #      生产部署务必在 application-prod.yml 或环境变量覆盖为明确域名清单 ----
   cors:
@@ -241,3 +271,18 @@ app:
     max-text-len: 500
     # N 秒内重复发相同内容 → 可疑（防刷屏）
     dup-window-sec: 60
+
+# =====================================================================================
+# 运行时指标：只暴露压测需要的几个端点，不开放 env / beans 等敏感端点
+# =====================================================================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: see-you

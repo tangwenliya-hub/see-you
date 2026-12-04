@@ -25,6 +25,9 @@
       <CowLoading size="lg" text="加载中" />
     </div>
   </transition>
+
+  <!-- 全局桌宠（所有页面固定悬浮，不参与布局） -->
+  <WebPet />
 </template>
 
 <script setup>
@@ -32,6 +35,7 @@ import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from './layouts/AppLayout.vue'
 import CowLoading from './components/CowLoading.vue'
+import WebPet from './components/WebPet.vue'
 import './styles/base.css'
 // 移动端响应式兜底层：必须在 base.css 之后引入才能覆盖页面内的 scoped 样式
 import './styles/mobile.css'

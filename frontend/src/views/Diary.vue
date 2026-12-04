@@ -809,6 +809,10 @@ const saveDiary = async () => {
       form.value.imageUrl = ''
       await loadDiaries()
       alert(' 日记已记录！')
+      // 桌宠联动：今天已写 + 今天的情绪
+      window.dispatchEvent(new CustomEvent('diary-updated', {
+        detail: { diaryDate, emotion: form.value.emotion, type: 'saved' }
+      }))
       // 危机通道：后端在保存时已扫描正文，命中危机词就会生成提示 
       // 这里让全局弹窗立刻重新拉一次（没有命中时它什么也不做）
       window.dispatchEvent(new CustomEvent('risk-crisis-check'))
@@ -853,6 +857,9 @@ const confirmEdit = async () => {
     if (res.code === 200) {
       editTarget.value = null
       await loadDiaries()
+      window.dispatchEvent(new CustomEvent('diary-updated', {
+        detail: { diaryDate: payload.diaryDate, emotion: payload.emotion, type: 'saved' }
+      }))
       window.dispatchEvent(new CustomEvent('risk-crisis-check'))
     } else {
       alert(' ' + (res.msg || '修改失败'))
@@ -868,12 +875,17 @@ const delDiary = async (d) => {
   // 确认删除走底部弹层（下滑/点遮罩关闭），不再用浏览器原生 confirm
   const ok = await jellyConfirm('确定删除这篇日记吗？删除后无法恢复。', { title: '删除日记', confirmText: '删除', cancelText: '再想想', danger: true })
   if (!ok) return
+  const deletedDiary = diaryList.value.find(x => x.diaryId === id)
   try {
     await apiDeleteDiary(id)
     flippedId.value = null
     dayDiaryTarget.value = null
     editTarget.value = null
     await loadDiaries()
+    // 桌宠联动：删掉今天的日记后，回到「待记录」形象
+    window.dispatchEvent(new CustomEvent('diary-updated', {
+      detail: { diaryDate: deletedDiary?.diaryDate, type: 'deleted' }
+    }))
     ElMessage.success('日记已删除')
   } catch { ElMessage.error('删除失败') }
 }

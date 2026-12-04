@@ -559,6 +559,10 @@ const saveDiary = async () => {
       })
       if (res?.code === 200) {
         ElMessage.success('已记录（来自系统推测，你确认后的版本）')
+        // 桌宠联动：立刻知道「今天写过了 + 今天的心情」
+        window.dispatchEvent(new CustomEvent('diary-updated', {
+          detail: { diaryDate, emotion: form.value.emotion, type: 'saved' }
+        }))
         router.push('/diary')
         return
       }
@@ -579,6 +583,10 @@ const saveDiary = async () => {
     if (res.code === 200) {
       ElMessage.success('日记已记录！')
       await router.push('/diary')
+      // 桌宠联动：写完立刻换形象 / 台词，并刷新连续打卡
+      window.dispatchEvent(new CustomEvent('diary-updated', {
+        detail: { diaryDate, emotion: form.value.emotion, type: 'saved' }
+      }))
       // 危机通道：后端保存时已扫描正文，命中危机词就生成了提示 
       // 跳转完成后让全局关怀弹窗立刻拉一次（未命中时它什么也不做）。
       // 必须在跳转后派发：弹窗监听器挂在常驻的 AppLayout 上，跳转中派发可能被路由切换吞掉。

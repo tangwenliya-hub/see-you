@@ -20,6 +20,28 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-web</artifactId>
 		</dependency>
+		<!-- Redis：集中限流 / 统计缓存共享 / 定时任务分布式锁。
+		     未配 REDIS_ENABLED=true 时全部走本地内存实现，本地开发与答辩离线演示不受影响。 -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-redis</artifactId>
+		</dependency>
+		<!-- Lettuce 连接池（spring.data.redis.lettuce.pool.enabled=true）必需，starter 不带传递依赖 -->
+		<dependency>
+			<groupId>org.apache.commons</groupId>
+			<artifactId>commons-pool2</artifactId>
+		</dependency>
+		<!-- S3 兼容对象存储（Railway Bucket / MinIO），多实例时共享上传文件 -->
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>s3</artifactId>
+			<version>2.29.52</version>
+		</dependency>
+		<!-- 运行时指标：/actuator/metrics 暴露 hikari、JVM、HTTP 指标，便于压测取证 -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
 		<!-- WebSocket 实时推送 -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

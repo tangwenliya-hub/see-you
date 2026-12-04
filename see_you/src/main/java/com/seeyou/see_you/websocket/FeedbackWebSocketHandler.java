@@ -68,23 +68,23 @@ public class FeedbackWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    /** 推送给所有管理员 */
-    public void sendToAdmins(String type, Object data) {
-        if (adminSessions.isEmpty()) {
-            log.warn("[WS] sendToAdmins: adminSessions 是空的！没人能收通知！");
-            return;
-        }
+    /**
+     * 推送给【本实例】所有管理员。
+     * 多实例下由 RealtimeSubscriber 收到 Redis 消息后调用；业务代码请走 RealtimeBroadcaster。
+     */
+    public void sendToAdminsLocal(String type, Object data) {
+        if (adminSessions.isEmpty()) return;
         String json = buildMessage(type, data);
         int success = 0;
         for (WebSocketSession s : adminSessions) {
             boolean ok = sendJson(s, json);
             if (ok) success++;
         }
-        log.info("[WS] sendToAdmins type={}, 在线管理员={}, 成功发送={}", type, adminSessions.size(), success);
+        log.info("[WS] sendToAdminsLocal type={}, 在线管理员={}, 成功发送={}", type, adminSessions.size(), success);
     }
 
-    /** 推送给指定用户（所有页面/设备） */
-    public void sendToUser(Long userId, String type, Object data) {
+    /** 推送给【本实例】指定用户的所有页面/设备 */
+    public void sendToUserLocal(Long userId, String type, Object data) {
         if (userId == null) return;
         CopyOnWriteArraySet<WebSocketSession> set = userSessions.get(String.valueOf(userId));
         if (set == null || set.isEmpty()) return;

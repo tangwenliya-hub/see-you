@@ -1,12 +1,16 @@
 package com.seeyou.see_you.controller;
 
 import com.seeyou.see_you.algorithm.EmotionConst;
+import com.seeyou.see_you.concurrent.CacheValue;
+import com.seeyou.see_you.concurrent.StatCacheStore;
 import com.seeyou.see_you.entity.*;
 import com.seeyou.see_you.mapper.StatisticsMapper;
 import com.seeyou.see_you.service.*;
 import com.seeyou.see_you.util.Result;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -29,8 +33,9 @@ import java.util.function.Supplier;
  * 日记正文、图片地址等无用字段一起查出来，接口耗时随数据量线性增长，且 A 类接口游客
  * 可访问，构成 DoS 放大面。现已改为：
  *   1. 聚合逻辑下沉到 MySQL（见 StatisticsMapper 的 GROUP BY / COUNT / AVG(CASE WHEN)）；
- *   2. A 类接口加 30 秒内存缓存，重复请求直接命中缓存，不落库。
- * 前后端返回的 JSON 结构保持完全一致，前端无需改动。
+ *   2. A 类接口加 30 秒缓存，重复请求直接命中缓存，不落库。
+ * 缓存实现是可插拔的：默认进程内内存；REDIS_ENABLED=true 时改为 Redis 共享缓存，
+ * 多实例部署时不用每个实例各自查一遍库。前后端 JSON 结构保持完全一致，前端无需改动。
  */
 @RestController
 @RequestMapping("/statistics")
@@ -56,8 +61,18 @@ public class StatisticsController {
 
     /** A 类（游客可访问的）统计结果缓存时长：30 秒 */
     private static final long CACHE_TTL_MS = 30_000L;
-    /** key -> {数据, 过期时间戳} */
-    private static final Map<String, Object[]> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * 缓存实现由 Spring 注入。这里保留静态引用，是为了兼容 PsyDiaryController 中
+     * 6 处 StatisticsController.clearCache() 静态调用，避免改动业务代码。
+     */
+    private static StatCacheStore cacheStore;
+
+    @Autowired
+    @Qualifier("compositeStatCacheStore")
+    public void setCacheStore(StatCacheStore store) {
+        cacheStore = store;
+    }
 
     @Resource
     private StatisticsMapper statisticsMapper;
@@ -175,16 +190,18 @@ public class StatisticsController {
     @SuppressWarnings("unchecked")
     private static <T> T cached(String key, Supplier<T> loader) {
         long now = System.currentTimeMillis();
-        Object[] hit = CACHE.get(key);
-        if (hit != null && (long) hit[1] > now) return (T) hit[0];
+        CacheValue hit = cacheStore == null ? null : cacheStore.get(key);
+        if (hit != null && hit.getExpireAt() > now) return (T) hit.getData();
         T value = loader.get();
-        CACHE.put(key, new Object[]{value, now + CACHE_TTL_MS});
+        if (cacheStore != null) {
+            cacheStore.put(key, new CacheValue(value, now + CACHE_TTL_MS), CACHE_TTL_MS);
+        }
         return value;
     }
 
     /** 手动清空统计缓存（后台做了增删改、想立刻看到最新统计时调用） */
     public static void clearCache() {
-        CACHE.clear();
+        if (cacheStore != null) cacheStore.clear();
     }
 
     // =========================================================

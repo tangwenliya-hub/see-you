@@ -7,7 +7,7 @@ import com.seeyou.see_you.mapper.FeedbackMessageMapper;
 import com.seeyou.see_you.service.FeedbackService;
 import com.seeyou.see_you.service.FeedbackWriteService;
 import com.seeyou.see_you.service.SysUserService;
-import com.seeyou.see_you.websocket.FeedbackWebSocketHandler;
+import com.seeyou.see_you.cluster.RealtimeBroadcaster;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.seeyou.see_you.util.Result;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -31,7 +31,7 @@ public class FeedbackController {
     @Resource
     private SysUserService sysUserService;
     @Resource
-    private FeedbackWebSocketHandler wsHandler;
+    private RealtimeBroadcaster broadcaster;
     @Resource
     private FeedbackMessageMapper msgMapper;
     /** 多步写入统一走它，保证主表与消息表同事务（B16） */
@@ -220,7 +220,7 @@ public class FeedbackController {
             push.put("createTime", feedback.getCreateTime());
             SysUser u = feedback.getUserId() != null ? sysUserService.getById(feedback.getUserId()) : null;
             push.put("username", u != null ? u.getUsername() : "-" );
-            wsHandler.sendToAdmins("new_feedback", push);
+            broadcaster.publishWsAdmins("new_feedback", push);
         }
         return b ? Result.success() : Result.error(500, "保存失败");
     }
@@ -247,7 +247,7 @@ public class FeedbackController {
             java.util.Map<String, Object> push = new java.util.HashMap<>();
             push.put("feedbackId", id);
             push.put("replyText", reply);
-            wsHandler.sendToUser(old.getUserId(), "reply", push);
+            broadcaster.publishWsUser(old.getUserId(), "reply", push);
         }
         return b ? Result.success() : Result.error(500, "回复失败");
     }
@@ -306,7 +306,7 @@ public class FeedbackController {
                     ? sysUserService.getById(old.getUserId()).getUsername() : null, "-") : "-");
             push.put("content", supplement);
             push.put("type", "supplement");
-            wsHandler.sendToAdmins("user_supplement", push);
+            broadcaster.publishWsAdmins("user_supplement", push);
         }
         return b ? Result.success() : Result.error(500, "补充失败");
     }

@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { initUserStorageSync } from './stores/user'
+import { initPetSync } from './stores/pet'
 import App from './App.vue'
 import router from './router'
 import ElementPlus from 'element-plus'
@@ -29,6 +30,7 @@ for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
 app.component('AppIcon', AppIcon)
 app.use(createPinia())   // 必须在 router/组件挂载前：登录态 store 要在路由守卫里就能用
 initUserStorageSync()    // 跨标签页同步登录态（A 标签登出 → B 标签立即生效）
+initPetSync()            // 桌宠联动：日记保存 / 切回页面 / 开关跨标签同步
 app.use(router)
 app.use(ElementPlus, { locale: zhCn })  // 中文语言包：分页/日期选择等组件文案
 app.mount('#app')

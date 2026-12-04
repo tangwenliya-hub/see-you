@@ -1,18 +1,18 @@
 package com.seeyou.see_you.config;
 
+import com.seeyou.see_you.concurrent.RateLimitStore;
 import com.seeyou.see_you.util.ClientIp;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 高成本 / 敏感接口的滑动窗口限流。
@@ -24,9 +24,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>重查询面：日记导出（一次拉全表）</li>
  * </ul>
  *
- * <p>实现按「IP + 接口组」滑动窗口计数，窗口内的请求时间戳放在 Deque 里，
- * 命中时把窗口外的旧时间戳弹出。数据结构按接口组分桶（固定 6 组），不存在
- * 无界增长；每分钟有请求时顺手清理过期条目。
+ * <p>实现按「IP + 接口组」滑动窗口计数。计数存储是可插拔的：
+ * {@code app.redis.enabled=true} 时走 Redis + Lua（多实例共享阈值，不会被放大 N 倍），
+ * 否则走进程内 ConcurrentHashMap（单机够用，答辩离线也能演示）。
+ * Redis 不可用会自动回退到进程内实现，不阻断主链路。
  *
  * <p><b>开关</b>：{@code app.rate-limit.enabled=false} 可整体关闭（功能演示、压测场景用），
  * 阈值可用 {@code app.rate-limit.rules} 逐条覆盖，窗口固定 60 秒。
@@ -73,8 +74,10 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     @Value("${app.rate-limit.rules:}")
     private String rulesConfig;
 
-    /** key = ip|prefix -> 窗口内请求时间戳队列 */
-    private final ConcurrentHashMap<String, Deque<Long>> windows = new ConcurrentHashMap<>();
+    /** 计数存储：Redis（默认开关开启时）或进程内，二者对调用方透明 */
+    @Autowired
+    @Qualifier("compositeRateLimitStore")
+    private RateLimitStore rateLimitStore;
 
     @PostConstruct
     public void initRules() {
@@ -105,20 +108,14 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         String prefix = matchPrefix(path);
         if (prefix == null) return true;
 
-        long now = System.currentTimeMillis();
         long limit = rules.get(prefix);
         String key = clientIp(request) + "|" + prefix;
 
-        Deque<Long> dq = windows.computeIfAbsent(key, k -> new ArrayDeque<>());
-        synchronized (dq) {
-            while (!dq.isEmpty() && now - dq.peekFirst() > WINDOW_MS) dq.pollFirst();
-            if (dq.size() >= limit) {
-                response.setStatus(429);
-                response.setContentType("application/json;charset=UTF-8");
-                response.getWriter().write("{\"code\":429,\"msg\":\"操作过于频繁，请稍后再试\",\"data\":null}");
-                return false;
-            }
-            dq.addLast(now);
+        if (!rateLimitStore.allow(key, limit, WINDOW_MS)) {
+            response.setStatus(429);
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write("{\"code\":429,\"msg\":\"操作过于频繁，请稍后再试\",\"data\":null}");
+            return false;
         }
         return true;
     }

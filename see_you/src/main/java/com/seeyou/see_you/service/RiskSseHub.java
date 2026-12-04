@@ -86,8 +86,12 @@ public class RiskSseHub {
         return em;
     }
 
-    /** 向所有在线管理员广播预警事件 */
-    public void pushToAdmins(String event, Object payload) {
+    /**
+     * 向【本实例】在线管理员广播预警事件。
+     * 多实例下由 RealtimeSubscriber 收到 Redis 消息后调用此方法；
+     * 业务代码不要直接调用，改走 RealtimeBroadcaster.publishSse。
+     */
+    public void pushLocal(String event, Object payload) {
         if (admins.isEmpty()) return;
         String json;
         try {
