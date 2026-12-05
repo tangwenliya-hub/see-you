@@ -48,5 +48,7 @@ COPY --from=fe-builder /web/dist /app/web/dist
 ENV TZ=Asia/Shanghai
 EXPOSE 10000
 
-# 容器启动即运行 Spring Boot
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+# 容器启动即运行 Spring Boot。
+# Railway 要求应用监听它注入的 $PORT（默认 10000）；必须用 shell 形式让变量展开，
+# exec 形式的 ENTRYPOINT 不会展开 $PORT，会导致域名后面 502。
+ENTRYPOINT ["sh", "-c", "exec java -jar /app/app.jar --server.port=${PORT:-10000}"]
