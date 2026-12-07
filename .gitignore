@@ -76,3 +76,11 @@ frontend/write-crumb-mobile.png
 /output/
 # 数据库全量转储：含真实用户邮箱、密码哈希、会话 token、日记正文
 /see_you/sql/*full_dump.sql
+
+# ===== 本地部署产物与含密钥脚本（仅本地留存，禁止上传）=====
+# 2026-12-07：部署包体积大且内含生产配置/数据，公开仓库不入库
+/deploy-*.zip
+# 真实启动脚本含 DB_PASSWORD / JWT_SECRET 明文，改用 deploy/start.sh.example 模板入库
+/start.sh
+# 本地答辩脚本写死本机 JDK 绝对路径，且尚未覆盖 DB_URL，仅本地使用
+/scripts/start_local_demo.sh

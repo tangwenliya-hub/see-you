@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# =====================================================================================
+# 绪见 · 生产启动脚本模板（阿里云轻量服务器 Ubuntu 24.04）
+#
+# 用法：复制为 /opt/seeyou/start.sh 后，在同目录创建 .env 填真实值：
+#   cp deploy/start.sh.example /opt/seeyou/start.sh
+#   chmod +x /opt/seeyou/start.sh
+#   printf 'DB_PASSWORD=xxx\nJWT_SECRET=至少32位随机串\n' > /opt/seeyou/.env
+#   chmod 600 /opt/seeyou/.env
+#
+# 注意：含明文密钥的真实 start.sh 已被 .gitignore 忽略，禁止提交到公开仓库。
+#       systemd 单元见 deploy/seeyou.service。
+# =====================================================================================
+set -euo pipefail
+cd /opt/seeyou
+
+# 从 .env 读取密钥（set -a 让后续变量自动 export），密钥不写进脚本
+if [ -f /opt/seeyou/.env ]; then
+  set -a
+  . /opt/seeyou/.env
+  set +a
+fi
+: "${DB_PASSWORD:?请先在 /opt/seeyou/.env 配置 DB_PASSWORD}"
+: "${JWT_SECRET:?请先在 /opt/seeyou/.env 配置 JWT_SECRET（至少 32 位）}"
+
+export DB_URL="${DB_URL:-jdbc:mysql://127.0.0.1:3306/see_you?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}"
+export DB_USERNAME="${DB_USERNAME:-root}"
+export SPRING_PROFILES_ACTIVE=prod
+export SERVER_PORT="${SERVER_PORT:-8081}"
+
+# 1GB 内存服务器实测稳定参数：-Xmx384m 会与 MySQL 抢内存导致 OOM
+# 用 -D 显式指定路径比环境变量映射可靠
+exec java -Xms128m -Xmx256m -XX:MaxMetaspaceSize=96m -XX:+UseSerialGC \
+  -Dweb.dist-path=/opt/seeyou/dist \
+  -Dupload.path=/opt/seeyou/upload \
+  -Dupload.front-path=/opt/seeyou/frontend-public \
+  -jar /opt/seeyou/app.jar

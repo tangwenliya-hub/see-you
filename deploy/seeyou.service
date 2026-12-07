@@ -1,0 +1,17 @@
+[Unit]
+Description=SeeYou Spring Boot Application
+After=network.target mysql.service
+Wants=mysql.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/seeyou
+ExecStart=/bin/bash /opt/seeyou/start.sh
+Restart=always
+RestartSec=10
+StandardOutput=append:/opt/seeyou/app.log
+StandardError=append:/opt/seeyou/app.log
+
+[Install]
+WantedBy=multi-user.target
