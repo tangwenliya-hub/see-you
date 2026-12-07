@@ -5,6 +5,13 @@
 # 这样仓库可以安全地公开到 GitHub / 写进简历，不会泄露密钥。
 server:
   port: ${SERVER_PORT:8081}
+  # 静态资源 gzip 压缩（2026-12-07 首屏优化）：
+  # 前端按需引入后首屏 551KB，gzip 后约 160KB；源站先压缩，Cloudflare 再转 brotli 给浏览器。
+  # min-response-size=1KB：小响应压缩反而更慢，跳过。
+  compression:
+    enabled: true
+    mime-types: application/javascript,text/javascript,text/css,text/html,text/plain,text/xml,application/json,application/xml,image/svg+xml
+    min-response-size: 1024
 
 spring:
   # 默认激活 local profile（读 application-local.yml，该文件不入库）。
