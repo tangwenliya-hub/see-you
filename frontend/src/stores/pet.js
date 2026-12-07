@@ -15,7 +15,8 @@ import { computed, ref } from 'vue'
 import { getDiaryList, getMyOverview } from '../api'
 import { useUserStore } from './user'
 
-const LS_REMINDER = 'petReminderEnabled'
+const LS_REMINDER = 'petReminderEnabled'   // 催写提醒开关（原「日记提醒」）
+const LS_CHAT = 'petChatEnabled'           // 自动闲聊开关（与催写彻底分开）
 const LS_HIDDEN = 'petHidden'
 
 const ymd = (d = new Date()) =>
@@ -38,8 +39,10 @@ export const usePetStore = defineStore('pet', () => {
   const streak = ref(0)               // 当前连续打卡天数
   const longestStreak = ref(0)
   const loaded = ref(false)
-  // 开关持久化：提醒默认开、桌宠默认显示
+  // 三个开关各自独立持久化，互不牵连：
+  //   催写提醒默认开 / 自动闲聊默认开 / 桌宠默认显示
   const reminderEnabled = ref(readLS(LS_REMINDER) !== '0')
+  const chatEnabled = ref(readLS(LS_CHAT) !== '0')
   const hidden = ref(readLS(LS_HIDDEN) === '1')
 
   /* ================= getters ================= */
@@ -105,6 +108,12 @@ export const usePetStore = defineStore('pet', () => {
     if (persist) writeLS(LS_REMINDER, reminderEnabled.value ? '1' : '0')
   }
 
+  // 独立闲聊开关：关掉催写后宠物仍可偶尔陪聊，两者互不影响
+  function setChat(v, persist = true) {
+    chatEnabled.value = !!v
+    if (persist) writeLS(LS_CHAT, chatEnabled.value ? '1' : '0')
+  }
+
   function setHidden(v, persist = true) {
     hidden.value = !!v
     if (persist) writeLS(LS_HIDDEN, hidden.value ? '1' : '0')
@@ -113,11 +122,11 @@ export const usePetStore = defineStore('pet', () => {
   return {
     // state
     wroteToday, todayEmotion, latestEmotion, streak, longestStreak, loaded,
-    reminderEnabled, hidden,
+    reminderEnabled, chatEnabled, hidden,
     // getters
     todayKey, hasRecord,
     // actions
-    refresh, onDiaryChanged, reset, setReminder, setHidden,
+    refresh, onDiaryChanged, reset, setReminder, setChat, setHidden,
   }
 })
 
@@ -129,6 +138,7 @@ export function initPetSync() {
   window.addEventListener('diary-updated', (e) => store.onDiaryChanged(e.detail || {}))
   window.addEventListener('storage', (e) => {
     if (e.key === LS_REMINDER) store.setReminder(e.newValue !== '0', false)
+    if (e.key === LS_CHAT) store.setChat(e.newValue !== '0', false)
     if (e.key === LS_HIDDEN) store.setHidden(e.newValue === '1', false)
     if (e.key === 'token' || e.key === 'userInfo') store.refresh()
   })
